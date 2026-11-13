@@ -1984,6 +1984,9 @@ where
             .id(id)
             .occlude()
             .cursor_col_resize()
+            // A finger on the handle resizes at once rather than scrolling
+            // the header sideways.
+            .drag_handle()
             .on_drag_move(
                 cx.listener(move |view, e: &DragMoveEvent<ResizeColumn>, window, cx| {
                     match e.drag(cx) {
@@ -3204,24 +3207,31 @@ where
                     }
                 }),
             )
-            .context_menu({
-                let view = cx.entity();
-                move |this, window: &mut Window, cx: &mut Context<PopupMenu>| {
-                    if let Some(row_ix) = view.read(cx).right_clicked_row {
-                        view.update(cx, |menu, cx| {
-                            menu.delegate_mut().context_menu(row_ix, this, window, cx)
-                        })
-                    } else {
-                        this
-                    }
-                }
-            })
             .map(|this| {
                 if rows_count == 0 {
                     this.children(empty_view)
                 } else {
+                    // The rows' context menu covers the body only: a long
+                    // press on the header picks a column up to move it.
                     this.child(
-                        h_flex().id("table-body").flex_grow_1().size_full().child(
+                        h_flex()
+                            .id("table-body")
+                            .flex_grow_1()
+                            .size_full()
+                            .context_menu({
+                                let view = cx.entity();
+                                move |this, window: &mut Window, cx: &mut Context<PopupMenu>| {
+                                    if let Some(row_ix) = view.read(cx).right_clicked_row {
+                                        view.update(cx, |menu, cx| {
+                                            menu.delegate_mut()
+                                                .context_menu(row_ix, this, window, cx)
+                                        })
+                                    } else {
+                                        this
+                                    }
+                                }
+                            })
+                            .child(
                             uniform_list(
                                 "table-uniform-list",
                                 render_rows_count,
