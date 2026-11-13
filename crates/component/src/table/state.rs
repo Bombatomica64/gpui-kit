@@ -2176,6 +2176,9 @@ where
             .id(id)
             .occlude()
             .cursor_col_resize()
+            // A finger on the handle resizes at once rather than scrolling
+            // the header sideways.
+            .drag_handle()
             .on_drag_move(
                 cx.listener(move |view, e: &DragMoveEvent<ResizeColumn>, window, cx| {
                     match e.drag(cx) {
@@ -3451,6 +3454,21 @@ where
             None
         };
 
+        // The rows' context menu covers the rows only, frozen and scrolling: a
+        // long press on the header picks a column up to move it.
+        let row_menu = {
+            let view = cx.entity();
+            move |menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>| {
+                if let Some(row_ix) = view.read(cx).right_clicked_row {
+                    view.update(cx, |table, cx| {
+                        table.delegate_mut().context_menu(row_ix, menu, window, cx)
+                    })
+                } else {
+                    menu
+                }
+            }
+        };
+
         let inner_table = v_flex()
             .id("table-inner")
             .test_support()
@@ -3471,6 +3489,7 @@ where
                         .w_full()
                         .h(frozen_height)
                         .flex_shrink_0()
+                        .context_menu(row_menu.clone())
                         .children((0..frozen_rows).map(|row| {
                             self.render_table_row(
                                 row,
@@ -3502,18 +3521,6 @@ where
                     }
                 }),
             )
-            .context_menu({
-                let view = cx.entity();
-                move |this, window: &mut Window, cx: &mut Context<PopupMenu>| {
-                    if let Some(row_ix) = view.read(cx).right_clicked_row {
-                        view.update(cx, |menu, cx| {
-                            menu.delegate_mut().context_menu(row_ix, this, window, cx)
-                        })
-                    } else {
-                        this
-                    }
-                }
-            })
             .map(|this| {
                 if rows_count == 0 {
                     this.children(empty_view)
@@ -3524,6 +3531,7 @@ where
                             .flex_grow_1()
                             .min_h_0()
                             .size_full()
+                            .context_menu(row_menu)
                             .child(
                                 uniform_list(
                                     "table-uniform-list",
