@@ -3658,27 +3658,49 @@ mod tests {
             app.run_until_parked();
             window.draw();
 
-            let (quad, scale) = window.update(|_, window, _| {
+            let (quads, scale) = window.update(|_, window, _| {
                 let head: gpui::Background = gpui::rgb(HEAD_BACKGROUND).into();
-                let quad = window
+                let quads = window
                     .painted_quads()
                     .into_iter()
-                    .find(|quad| quad.background == head)
-                    .unwrap_or_else(|| panic!("{mode}: the header background quad is painted"));
-                (quad, window.scale_factor())
+                    .filter(|quad| quad.background == head)
+                    .collect::<Vec<_>>();
+                (quads, window.scale_factor())
             });
+            assert!(
+                !quads.is_empty(),
+                "{mode}: the header background is painted"
+            );
 
             // GPUI clips children with a rectangular mask, so the header fill
             // must carry the frame radius itself, inset by the 1px border.
+            // GPUI may paint a rounded quad as a square center masked off its
+            // corners plus rounded edge strips; the strips carry the radius.
             let expected = px(RADIUS - 1.).scale(scale);
+            let square = px(0.).scale(scale);
+            let quad = quads
+                .iter()
+                .find(|quad| quad.corner_radii.top_left != square)
+                .unwrap_or_else(|| panic!("{mode}: the header fill is rounded"));
             assert_eq!(quad.corner_radii.top_left, expected, "{mode}: top left");
             assert_eq!(quad.corner_radii.top_right, expected, "{mode}: top right");
-            let square = px(0.).scale(scale);
             assert_eq!(quad.corner_radii.bottom_left, square, "{mode}: bottom left");
             assert_eq!(
                 quad.corner_radii.bottom_right, square,
                 "{mode}: bottom right"
             );
+            for quad in quads
+                .iter()
+                .filter(|quad| quad.corner_radii.top_left == square)
+            {
+                let mask = quad.content_mask.bounds;
+                let corner = quad.bounds.origin;
+                assert!(
+                    mask.origin.x >= corner.x + expected / 2.
+                        || mask.origin.y >= corner.y + expected / 2.,
+                    "{mode}: a square header fill reaches the rounded corner: {mask:?}",
+                );
+            }
         }
     }
 

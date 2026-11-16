@@ -176,7 +176,15 @@ impl Doc<'_> {
                 })
                 .collect();
             quads.sort_by_key(|quad| quad.top());
-            quads
+            // GPUI may paint one rounded quad as several primitives with the
+            // same bounds (a masked center and rounded edge strips).
+            let mut unique: Vec<Bounds<Pixels>> = Vec::with_capacity(quads.len());
+            for quad in quads {
+                if !unique.contains(&quad) {
+                    unique.push(quad);
+                }
+            }
+            unique
         })
     }
 
